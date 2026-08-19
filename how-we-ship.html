@@ -1,0 +1,977 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How We Ship — Growli Engineering Workflow</title>
+</head>
+<body>
+<style>
+  :root {
+    --bg: #eef1ef;
+    --ink: #10151a;
+    --ink-muted: rgba(16,21,26,0.62);
+    --ink-faint: rgba(16,21,26,0.38);
+    --surface: #ffffff;
+    --surface-2: #e3e8e5;
+    --line: rgba(16,21,26,0.13);
+    --accent: #0f8a80;
+    --accent-bg: rgba(15,138,128,0.09);
+    --accent-line: rgba(15,138,128,0.35);
+    --gate: #a86a0a;
+    --gate-bg: rgba(168,106,10,0.10);
+    --gate-line: rgba(168,106,10,0.40);
+    --shadow: 0 1px 2px rgba(16,21,26,0.05), 0 8px 24px rgba(16,21,26,0.04);
+
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", "Liberation Mono", Menlo, Consolas, monospace;
+    --font-display: -apple-system, "SF Pro Display", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+    --font-body: -apple-system, "SF Pro Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0e13;
+      --ink: #e7ecf1;
+      --ink-muted: rgba(231,236,241,0.64);
+      --ink-faint: rgba(231,236,241,0.36);
+      --surface: #131824;
+      --surface-2: #171d2b;
+      --line: rgba(231,236,241,0.11);
+      --accent: #35c4b8;
+      --accent-bg: rgba(53,196,184,0.12);
+      --accent-line: rgba(53,196,184,0.38);
+      --gate: #e3a63f;
+      --gate-bg: rgba(227,166,63,0.13);
+      --gate-line: rgba(227,166,63,0.42);
+      --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 24px rgba(0,0,0,0.3);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b0e13;
+    --ink: #e7ecf1;
+    --ink-muted: rgba(231,236,241,0.64);
+    --ink-faint: rgba(231,236,241,0.36);
+    --surface: #131824;
+    --surface-2: #171d2b;
+    --line: rgba(231,236,241,0.11);
+    --accent: #35c4b8;
+    --accent-bg: rgba(53,196,184,0.12);
+    --accent-line: rgba(53,196,184,0.38);
+    --gate: #e3a63f;
+    --gate-bg: rgba(227,166,63,0.13);
+    --gate-line: rgba(227,166,63,0.42);
+    --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 24px rgba(0,0,0,0.3);
+  }
+  :root[data-theme="light"] {
+    --bg: #eef1ef;
+    --ink: #10151a;
+    --ink-muted: rgba(16,21,26,0.62);
+    --ink-faint: rgba(16,21,26,0.38);
+    --surface: #ffffff;
+    --surface-2: #e3e8e5;
+    --line: rgba(16,21,26,0.13);
+    --accent: #0f8a80;
+    --accent-bg: rgba(15,138,128,0.09);
+    --accent-line: rgba(15,138,128,0.35);
+    --gate: #a86a0a;
+    --gate-bg: rgba(168,106,10,0.10);
+    --gate-line: rgba(168,106,10,0.40);
+    --shadow: 0 1px 2px rgba(16,21,26,0.05), 0 8px 24px rgba(16,21,26,0.04);
+  }
+
+  * { box-sizing: border-box; }
+  html {
+    background: var(--bg);
+    scroll-snap-type: y proximate;
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; scroll-snap-type: none; }
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--accent-bg); }
+
+  a { color: var(--accent); }
+  code, .cmd, .mono { font-family: var(--font-mono); }
+
+  .cmd {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1em 0.5em;
+    border-radius: 5px;
+    background: var(--accent-bg);
+    color: var(--accent);
+    font-size: 0.88em;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 0.9rem;
+    font-weight: 600;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 780;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  p { line-height: 1.6; color: var(--ink-muted); margin: 0; }
+  .lede { font-size: 1.05rem; max-width: 42em; line-height: 1.65; }
+
+  /* ---------- layout shell ---------- */
+  main { position: relative; }
+
+  .slide {
+    min-height: 100vh;
+    scroll-snap-align: start;
+    display: flex;
+    align-items: center;
+    padding: 6.5rem 7vw 4.5rem 9.5vw;
+    border-bottom: 1px solid var(--line);
+  }
+  .slide-inner { width: 100%; max-width: 78rem; margin: 0 auto; }
+
+  /* ---------- nav rail (desktop) ---------- */
+  .rail {
+    position: fixed;
+    left: 2.1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+    z-index: 20;
+  }
+  .rail-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ink-faint);
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  }
+  .rail-dot:hover { border-color: var(--accent); }
+  .rail-dot[aria-current="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    transform: scale(1.35);
+  }
+  .rail-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .rail-count {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--ink-faint);
+    margin-top: 0.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- jump buttons ---------- */
+  .jump {
+    position: fixed;
+    right: 2rem;
+    bottom: 2rem;
+    display: flex;
+    gap: 0.5rem;
+    z-index: 20;
+  }
+  .jump button {
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 0.95rem;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .jump button:hover { color: var(--accent); border-color: var(--accent-line); }
+  .jump button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (max-width: 880px) {
+    .rail {
+      left: 0; right: 0; top: 0; transform: none;
+      flex-direction: row;
+      justify-content: center;
+      padding: 0.7rem 0;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid var(--line);
+    }
+    .rail-count { display: none; }
+    .slide { padding: 5.5rem 6vw 3.5rem; }
+    .jump { right: 1rem; bottom: 1rem; }
+  }
+
+  /* ---------- slide 1 : title ---------- */
+  .title-slide h1 {
+    font-size: clamp(2.4rem, 6.4vw, 4.4rem);
+    line-height: 1.02;
+    margin-bottom: 1.1rem;
+  }
+  .title-slide .lede { font-size: clamp(1rem, 1.7vw, 1.25rem); }
+  .title-mark {
+    color: var(--accent);
+  }
+  .scroll-hint {
+    margin-top: 3.2rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-faint);
+  }
+
+  /* ---------- generic slide heading block ---------- */
+  h2.slide-title { font-size: clamp(1.7rem, 3.4vw, 2.5rem); margin-bottom: 0.9rem; }
+  .lede { margin-bottom: 2.6rem; }
+
+  /* ---------- command cards ---------- */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.3rem 1.3rem 1.4rem;
+    box-shadow: var(--shadow);
+  }
+  .card .cmd { margin-bottom: 0.7rem; font-size: 0.95rem; }
+  .card p { font-size: 0.92rem; }
+  .card-step {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--ink-faint);
+    letter-spacing: 0.08em;
+    margin-bottom: 0.5rem;
+  }
+
+  /* ---------- gate cards ---------- */
+  .gate-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1rem;
+  }
+  .gate-card {
+    background: var(--gate-bg);
+    border: 1px solid var(--gate-line);
+    border-radius: 10px;
+    padding: 1.3rem 1.4rem 1.5rem;
+  }
+  .gate-label {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    color: var(--gate);
+    text-transform: uppercase;
+    margin-bottom: 0.7rem;
+  }
+  .gate-label .diamond {
+    width: 9px; height: 9px;
+    background: var(--gate);
+    transform: rotate(45deg);
+    flex: none;
+  }
+  .gate-card h3 { font-size: 1.02rem; font-weight: 700; margin-bottom: 0.45rem; color: var(--ink); }
+  .gate-card p { font-size: 0.9rem; margin-bottom: 0.8rem; }
+  .gate-prompt {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+    border-left: 2px solid var(--gate-line);
+    padding-left: 0.6rem;
+    font-style: normal;
+  }
+
+  /* ---------- propose mode (before/after) ---------- */
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.1rem;
+    margin-bottom: 1.6rem;
+  }
+  @media (max-width: 700px) { .compare { grid-template-columns: 1fr; } }
+  .compare-col {
+    border-radius: 10px;
+    padding: 1.3rem 1.4rem;
+    border: 1px solid var(--line);
+  }
+  .compare-col.before { background: var(--surface-2); }
+  .compare-col.now { background: var(--accent-bg); border-color: var(--accent-line); }
+  .compare-tag {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-bottom: 0.7rem;
+    display: block;
+  }
+  .compare-col.now .compare-tag { color: var(--accent); }
+  .compare-col p { font-size: 0.92rem; margin-bottom: 0.55rem; }
+  .compare-col p:last-child { margin-bottom: 0; }
+
+  .unaffected {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    font-size: 0.88rem;
+    color: var(--ink-muted);
+    border-top: 1px solid var(--line);
+    padding-top: 1.2rem;
+    flex-wrap: wrap;
+  }
+  .unaffected strong { color: var(--ink); font-weight: 700; }
+
+  /* ---------- pipeline diagram ---------- */
+  .diagram-scroll { overflow-x: auto; padding-bottom: 0.6rem; margin: 0 -0.2rem; }
+  .diagram {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0;
+    padding: 0.4rem 0.2rem 0.8rem;
+  }
+  .node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    width: 8.4rem;
+    flex: none;
+  }
+  .node-shape {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--surface);
+    border: 1.5px solid var(--accent-line);
+    border-radius: 8px;
+    padding: 0.55rem 0.5rem;
+    width: 100%;
+  }
+  .node.ghost .node-shape {
+    color: var(--ink-faint);
+    border-style: dashed;
+    border-color: var(--line);
+    background: transparent;
+    font-weight: 600;
+  }
+  .node-caption {
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    margin-top: 0.5rem;
+    line-height: 1.4;
+  }
+  .node.gate .node-shape {
+    width: 3.1rem;
+    height: 3.1rem;
+    border-radius: 8px;
+    background: var(--gate);
+    color: var(--bg);
+    transform: rotate(45deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    padding: 0;
+    margin: 0 auto;
+  }
+  .node.gate .node-shape span { transform: rotate(-45deg); font-size: 0.65rem; }
+  .node.gate .node-caption { color: var(--gate); font-weight: 700; }
+  .connector {
+    width: 1.6rem;
+    height: 1.5px;
+    background: var(--line);
+    flex: none;
+    margin-top: 1.15rem;
+  }
+
+  /* ---------- terminal transcript ---------- */
+  .terminal {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .terminal-bar {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-faint);
+    padding: 0.65rem 1.1rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .terminal-body {
+    padding: 1.3rem 1.4rem 1.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.75;
+    max-height: 46vh;
+    overflow-y: auto;
+  }
+  .t-cmd { color: var(--ink); font-weight: 700; margin-bottom: 0.9rem; }
+  .t-tag { color: var(--accent); font-weight: 700; }
+  .t-line { color: var(--ink-muted); }
+  .t-user { color: var(--ink-faint); font-style: italic; margin: 0.15rem 0 0.9rem; }
+  .t-gate {
+    background: var(--gate-bg);
+    border-left: 2px solid var(--gate);
+    color: var(--ink);
+    padding: 0.55rem 0.8rem;
+    margin: 0.7rem 0 0.5rem;
+    border-radius: 0 6px 6px 0;
+  }
+  .t-gate strong { color: var(--gate); }
+  .t-final {
+    margin-top: 1.1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--line);
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .t-final .cmd { margin-right: 0.3rem; }
+
+  /* ---------- guardrails ---------- */
+  .rules { display: flex; flex-direction: column; gap: 0.9rem; max-width: 46rem; }
+  .rule {
+    display: flex;
+    gap: 0.9rem;
+    padding: 0.95rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .rule:last-child { border-bottom: none; }
+  .rule-mark {
+    font-family: var(--font-mono);
+    color: var(--gate);
+    font-weight: 700;
+    flex: none;
+    width: 1.4rem;
+  }
+  .rule p { font-size: 0.95rem; color: var(--ink); }
+  .rule p em { color: var(--ink-muted); font-style: normal; display: block; margin-top: 0.15rem; font-size: 0.88rem; }
+
+  /* ---------- closing ---------- */
+  .usage-box {
+    font-family: var(--font-mono);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.1rem 1.3rem;
+    font-size: 0.98rem;
+    color: var(--accent);
+    font-weight: 700;
+    margin-bottom: 2rem;
+    box-shadow: var(--shadow);
+    display: inline-block;
+  }
+  .flag-grid { display: flex; flex-direction: column; gap: 0.9rem; margin-bottom: 2.4rem; max-width: 44rem; }
+  .flag-row { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; }
+  .flag-row .cmd { flex: none; }
+  .flag-row p { font-size: 0.92rem; }
+
+  /* ---------- review tags / output rows / notes ---------- */
+  .tag-row { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-bottom: 1.7rem; }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    color: var(--ink-muted);
+  }
+  .output-rows { display: flex; flex-direction: column; gap: 0.65rem; margin-bottom: 1.8rem; max-width: 38rem; }
+  .output-row { display: flex; gap: 1rem; align-items: baseline; }
+  .output-row .label {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.82rem;
+    color: var(--ink);
+    width: 7rem;
+    flex: none;
+  }
+  .output-row p { font-size: 0.9rem; margin: 0; }
+  .note {
+    background: var(--surface-2);
+    border-left: 2px solid var(--accent-line);
+    border-radius: 0 8px 8px 0;
+    padding: 0.95rem 1.2rem;
+    font-size: 0.88rem;
+    color: var(--ink-muted);
+    max-width: 44rem;
+  }
+  .note strong { color: var(--ink); }
+
+  /* ---------- discovery track ---------- */
+  .subsection-eyebrow { margin-top: 2.4rem; }
+  .lede.tight { margin-bottom: 1.5rem; }
+  .wireframe-wrap {
+    display: flex;
+    gap: 1.5rem;
+    overflow-x: auto;
+    padding-bottom: 0.6rem;
+    margin-bottom: 1.5rem;
+  }
+  .wireframe-screen { flex: none; }
+  .wireframe-screen pre {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    line-height: 1.55;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+    margin: 0;
+    color: var(--ink);
+    box-shadow: var(--shadow);
+    white-space: pre;
+  }
+  .wireframe-caption {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    margin-top: 0.55rem;
+    text-align: center;
+  }
+  .decision-map {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    line-height: 1.7;
+    color: var(--ink-muted);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 1.1rem 1.3rem;
+    white-space: pre;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .toolbox {
+    font-size: 0.85rem;
+    color: var(--ink-faint);
+    border-top: 1px solid var(--line);
+    padding-top: 1.4rem;
+    max-width: 50rem;
+  }
+  .toolbox .cmd { font-size: 0.8em; margin: 0 0.05em; }
+</style>
+
+<main>
+
+  <nav class="rail" aria-label="Slides">
+    <button class="rail-dot" data-target="slide-1" title="Title" aria-current="true"></button>
+    <button class="rail-dot" data-target="slide-2" title="The commands"></button>
+    <button class="rail-dot" data-target="slide-3" title="The checkpoints"></button>
+    <button class="rail-dot" data-target="slide-4" title="Propose mode"></button>
+    <button class="rail-dot" data-target="slide-5" title="The pipeline"></button>
+    <button class="rail-dot" data-target="slide-6" title="In practice"></button>
+    <button class="rail-dot" data-target="slide-7" title="/review-code"></button>
+    <button class="rail-dot" data-target="slide-8" title="Discovery track"></button>
+    <button class="rail-dot" data-target="slide-9" title="Guardrails"></button>
+    <button class="rail-dot" data-target="slide-10" title="Try it"></button>
+    <span class="rail-count" id="rail-count">1 / 10</span>
+  </nav>
+
+  <div class="jump">
+    <button id="jump-up" aria-label="Previous slide">↑</button>
+    <button id="jump-down" aria-label="Next slide">↓</button>
+  </div>
+
+  <section class="slide title-slide" id="slide-1">
+    <div class="slide-inner">
+      <p class="eyebrow">Growli · Engineering Workflow</p>
+      <h1>How we ship<span class="title-mark">.</span></h1>
+      <p class="lede">Six commands. Three checkpoints. One pipeline that runs itself in between — meet <code class="cmd">/ship</code>.</p>
+      <p class="scroll-hint">Scroll to walk through it ↓</p>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-2">
+    <div class="slide-inner">
+      <p class="eyebrow">The commands</p>
+      <h2 class="slide-title">Five commands, always in this order</h2>
+      <p class="lede">Every GROW ticket already moves through the same five commands — it's written into AGENTS.md as the standing development workflow. <code class="cmd">/ship</code> doesn't invent a new process. It runs this one, for you, end to end.</p>
+      <div class="card-grid">
+        <div class="card">
+          <p class="card-step">STEP 1</p>
+          <code class="cmd">/create-issue</code>
+          <p>Turns a fast idea into a real ticket — title, current vs. expected, files, labels. Creates the GitHub issue, JIRA task follows automatically, hands back the branch name.</p>
+        </div>
+        <div class="card">
+          <p class="card-step">STEP 2</p>
+          <code class="cmd">/explore</code>
+          <p>Reads the codebase, scopes how the feature actually fits, flags real ambiguity. In propose mode: states its recommended approach and asks for one confirm.</p>
+        </div>
+        <div class="card">
+          <p class="card-step">STEP 3</p>
+          <code class="cmd">/create-plan</code>
+          <p>Turns the confirmed scope into a tracked plan doc — steps with status emoji, a live progress percentage, and Local Build + Staging Build as the fixed final two steps.</p>
+        </div>
+        <div class="card">
+          <p class="card-step">STEP 4</p>
+          <code class="cmd">/execute</code>
+          <p>Builds exactly to plan. Then typecheck, <code class="cmd">/review-code</code>, <code class="cmd">/qa</code> (default-on for anything user-facing), <code class="cmd">/visual-review</code> (any UI change) — each one auto-fixes what it finds, before it ever asks to push.</p>
+        </div>
+        <div class="card">
+          <p class="card-step">STEP 5</p>
+          <code class="cmd">/document</code>
+          <p>Runs once staging is confirmed good: CHANGELOG entry, PR from the issue branch to master, waits on Jenkins, closes the issue, moves JIRA to Done.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-3">
+    <div class="slide-inner">
+      <p class="eyebrow">Where a human decides</p>
+      <h2 class="slide-title">Everything stops at three points</h2>
+      <p class="lede">Propose mode speeds up scoping, not judgment. These three gates hold no matter what — nothing reaches staging or master without you saying so.</p>
+      <div class="gate-grid">
+        <div class="gate-card">
+          <p class="gate-label"><span class="diamond"></span>Gate 1 · Plan approval</p>
+          <h3>Before a single line is written</h3>
+          <p>The plan from <code class="cmd">/create-plan</code> is presented in full. Implementation doesn't start until it's explicitly approved — the one place a bad guess is expensive.</p>
+          <p class="gate-prompt">"Ready to build: [summary]. Approve to start /execute?"</p>
+        </div>
+        <div class="gate-card">
+          <p class="gate-label"><span class="diamond"></span>Gate 2 · Local build</p>
+          <h3>After typecheck, review, QA, visual review</h3>
+          <p>Once <code class="cmd">/execute</code>'s local checks pass, it stops and reports the results before touching staging.</p>
+          <p class="gate-prompt">"Local build looks good. Ready to push to staging?"</p>
+        </div>
+        <div class="gate-card">
+          <p class="gate-label"><span class="diamond"></span>Gate 3 · Staging</p>
+          <h3>After Jenkins staging build succeeds</h3>
+          <p>Once staging is live and verified, it stops again — <code class="cmd">/document</code> only runs on explicit go-ahead.</p>
+          <p class="gate-prompt">"Staging build succeeded, live at thegrowli-com.ddkit.dev. Ready to document and push to master?"</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-4">
+    <div class="slide-inner">
+      <p class="eyebrow">How explore got faster</p>
+      <h2 class="slide-title">Propose, don't interrogate</h2>
+      <div class="compare">
+        <div class="compare-col before">
+          <span class="compare-tag">Before</span>
+          <p><code class="cmd">/explore</code> worked like a discovery interview: question, answer, question, answer — back and forth until every ambiguity was resolved.</p>
+          <p>Thorough, but slow to start building on anything routine.</p>
+        </div>
+        <div class="compare-col now">
+          <span class="compare-tag">Now — default</span>
+          <p>For each decision point, it states a recommended approach in a sentence or two, with brief reasoning, and moves on.</p>
+          <p>Ends with one consolidated confirm: <em>"Confirm this direction, or tell me what to adjust."</em> At most 2–3 real questions per session.</p>
+        </div>
+      </div>
+      <p class="unaffected"><strong>Doesn't touch:</strong> Gate 1, Gate 2, Gate 3 — those still stop and wait, every time. Real questions still happen when a guess would genuinely change scope, cost, or risk.</p>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-5">
+    <div class="slide-inner">
+      <p class="eyebrow">/ship</p>
+      <h2 class="slide-title">One command, the same pipeline</h2>
+      <p class="lede"><code class="cmd">/ship &lt;task description&gt;</code> runs the five commands end to end, using propose mode for scoping, and stopping only at the three gates.</p>
+      <div class="diagram-scroll">
+        <div class="diagram">
+          <div class="node ghost"><div class="node-shape">/think</div><div class="node-caption">optional — skipped for bugs, copy, config</div></div>
+          <div class="connector"></div>
+          <div class="node"><div class="node-shape">/explore</div><div class="node-caption">propose mode</div></div>
+          <div class="connector"></div>
+          <div class="node ghost"><div class="node-shape">/create-issue</div><div class="node-caption">only if no GROW-XX yet</div></div>
+          <div class="connector"></div>
+          <div class="node"><div class="node-shape">/create-plan</div><div class="node-caption">writes the plan doc</div></div>
+          <div class="connector"></div>
+          <div class="node gate"><div class="node-shape"><span>G1</span></div><div class="node-caption">Plan approval</div></div>
+          <div class="connector"></div>
+          <div class="node"><div class="node-shape">/execute</div><div class="node-caption">typecheck → review-code → qa → visual-review</div></div>
+          <div class="connector"></div>
+          <div class="node gate"><div class="node-shape"><span>G2</span></div><div class="node-caption">Local build</div></div>
+          <div class="connector"></div>
+          <div class="node"><div class="node-shape">staging</div><div class="node-caption">commit → push → poll Jenkins</div></div>
+          <div class="connector"></div>
+          <div class="node gate"><div class="node-shape"><span>G3</span></div><div class="node-caption">Staging</div></div>
+          <div class="connector"></div>
+          <div class="node"><div class="node-shape">/document</div><div class="node-caption">CHANGELOG → PR → close issue</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-6">
+    <div class="slide-inner">
+      <p class="eyebrow">In practice</p>
+      <h2 class="slide-title">A ticket, start to merged</h2>
+      <p class="lede">One real-shaped example: adding CSV export to course progress on <code class="cmd">/journey</code>. It touches a new API route and a UI change, so review, QA, and visual review all trigger on their own — nothing had to be requested, and the review fixes get applied without asking.</p>
+      <div class="terminal">
+        <div class="terminal-bar">~/growli-spa — /ship</div>
+        <div class="terminal-body">
+          <div class="t-cmd">&gt; /ship Add CSV export to course progress on /journey</div>
+
+          <div class="t-line"><span class="t-tag">[explore]</span> Scoped: new /api/progress/export route (userId-scoped), CSV built server-side, download button in the journey header. No auth model changes. Confirm this direction, or tell me what to adjust.</div>
+          <div class="t-user">&gt; confirmed</div>
+
+          <div class="t-line"><span class="t-tag">[issue]</span> No GROW-XX given — created GROW-51, JIRA moved to In Progress.</div>
+          <div class="t-line"><span class="t-tag">[plan]</span> Plan written → PLAN-GROW-51.md (3 steps + Local Build + Staging Build).</div>
+
+          <div class="t-gate"><strong>GATE 1 — Plan approval.</strong> Ready to build: export route, CSV util, journey header button. Approve to start /execute?</div>
+          <div class="t-user">&gt; approved</div>
+
+          <div class="t-line"><span class="t-tag">[execute]</span> Route + CSV util + button implemented.</div>
+          <div class="t-line"><span class="t-tag">[execute]</span> npm run typecheck — clean.</div>
+          <div class="t-line"><span class="t-tag">[execute]</span> /review-code — 2 findings: missing try/catch around the CSV stream write (high), unused import in the export util (low). Both fixed automatically.</div>
+          <div class="t-line"><span class="t-tag">[execute]</span> /qa — new API route detected → golden path + 2 edge cases, 1 bug fixed (empty-progress state), regression test saved. Re-run confirms /review-code's fixes didn't break anything.</div>
+          <div class="t-line"><span class="t-tag">[execute]</span> /visual-review — journey button checked at 390px + 1280px → clean, iteration 1.</div>
+
+          <div class="t-gate"><strong>GATE 2 — Local build.</strong> Local build looks good. Ready to push to staging?</div>
+          <div class="t-user">&gt; confirmed</div>
+
+          <div class="t-line"><span class="t-tag">[execute]</span> Pushed GROW-51 → staging. Jenkins staging build: SUCCESS (build #482).</div>
+
+          <div class="t-gate"><strong>GATE 3 — Staging.</strong> Staging build succeeded, live at thegrowli-com.ddkit.dev. Ready to document and push to master?</div>
+          <div class="t-user">&gt; confirmed</div>
+
+          <div class="t-line"><span class="t-tag">[document]</span> Localization gate: no new UI copy. CHANGELOG updated → v1.42.0. PR GROW-51 → master opened, Jenkins master: SUCCESS (build #483), squash-merged. Issue #187 closed. JIRA → Done.</div>
+
+          <div class="t-final">Shipped: CSV export on /journey. 3 human confirmations. Everything else — automatic.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-7">
+    <div class="slide-inner">
+      <p class="eyebrow">Code quality — now required</p>
+      <h2 class="slide-title"><code class="cmd">/review-code</code> — the cleanliness pass</h2>
+      <p class="lede">Renamed from <code class="cmd">/review</code> — that name collided with Claude Code's own built-in <code class="cmd">/review</code> (GitHub PR review) and <code class="cmd">/code-review</code> (diff review) commands. Same checks, a name that isn't ambiguous anymore.</p>
+      <div class="tag-row">
+        <span class="tag">Logging</span>
+        <span class="tag">Error handling</span>
+        <span class="tag">TypeScript strictness</span>
+        <span class="tag">Production readiness</span>
+        <span class="tag">React / Hooks</span>
+        <span class="tag">Performance</span>
+        <span class="tag">Security</span>
+        <span class="tag">Architecture</span>
+      </div>
+      <div class="output-rows">
+        <div class="output-row"><span class="label">Looks good</span><p>What's already solid, stated explicitly rather than implied by silence.</p></div>
+        <div class="output-row"><span class="label">Issues found</span><p>Severity-tagged — critical, high, medium, low — with file, line, and a suggested fix.</p></div>
+        <div class="output-row"><span class="label">Summary</span><p>Files reviewed, critical count, warning count.</p></div>
+      </div>
+      <p class="note"><strong>Now wired into /execute's Local Build</strong> — right after typecheck, before /qa: <code class="cmd">typecheck</code> → <code class="cmd">/review-code</code> → <code class="cmd">/qa</code> → <code class="cmd">/visual-review</code>. Every recommended fix is applied immediately, no confirmation gate — the same auto-fix model /qa and /visual-review already use for what they find. /qa then re-runs to catch anything the fixes themselves might have broken. Its companion, <code class="cmd">/peer-review</code>, stays manual — for the reverse case, when someone else's findings land on your desk and you verify each one before acting on it.</p>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-8">
+    <div class="slide-inner">
+      <p class="eyebrow">Optional — before /explore</p>
+      <h2 class="slide-title">The discovery track</h2>
+      <p class="lede">For anything bigger than a bug fix, four commands help pin down the idea and the screens before /explore starts scoping code. /ship's <code class="cmd">"skip design"</code> flag skips this whole track.</p>
+      <div class="card-grid">
+        <div class="card">
+          <code class="cmd">/think</code>
+          <p>Product sparring partner, not a yes-man. Produces a Feature Design Doc — problem, alternatives considered, scope in/out, success criteria — plus the UX flow and real copy.</p>
+        </div>
+        <div class="card">
+          <code class="cmd">/wireframe</code>
+          <p>Every screen and state as mobile-first ASCII layouts — structure only, no colors, no styling. Example below.</p>
+        </div>
+        <div class="card">
+          <code class="cmd">/design-shotgun</code>
+          <p>Three visually distinct directions, generated against the real product's DESIGN.md. Approve one, remix, or regenerate.</p>
+        </div>
+        <div class="card">
+          <code class="cmd">/design-consultation</code>
+          <p>Run once for the whole product, not per feature. Audits the real codebase and writes DESIGN.md — what every other design command reads to stay aligned.</p>
+        </div>
+      </div>
+
+      <p class="eyebrow subsection-eyebrow">/wireframe in practice</p>
+      <p class="lede tight">Same CSV export feature from earlier — mapped as screens before a line of code exists.</p>
+      <div class="wireframe-wrap">
+        <div class="wireframe-screen"><pre>┌──────────────────────────────────┐
+│ Journey                          │
+├──────────────────────────────────┤
+│ Your progress                    │
+│ ██████████████░░░░░  62%         │
+│                                   │
+│                    [Export CSV]  │
+│                                   │
+│ Course 1 ......... completed     │
+│ Course 2 ......... in progress   │
+└──────────────────────────────────┘</pre>
+          <p class="wireframe-caption">Screen 1 — idle</p>
+        </div>
+        <div class="wireframe-screen"><pre>┌──────────────────────────────────┐
+│ Journey                          │
+├──────────────────────────────────┤
+│ Your progress                    │
+│ ██████████████░░░░░  62%         │
+│                                   │
+│                  [Exporting...]  │
+│                    (disabled)    │
+│                                   │
+│ Course 1 ......... completed     │
+│ Course 2 ......... in progress   │
+└──────────────────────────────────┘</pre>
+          <p class="wireframe-caption">Screen 2 — exporting (auto-advances)</p>
+        </div>
+        <div class="wireframe-screen"><pre>┌──────────────────────────────────┐
+│ progress-export.csv downloaded   │
+│                       [Dismiss]  │
+├──────────────────────────────────┤
+│ Your progress                    │
+│ ██████████████░░░░░  62%         │
+│                    [Export CSV]  │
+│ ...                              │
+└──────────────────────────────────┘</pre>
+          <p class="wireframe-caption">Screen 3 — export ready</p>
+        </div>
+      </div>
+      <div class="decision-map">Screen 1 (idle):
+  ├─ [Export CSV] tap ─────────→ Screen 2 (exporting)
+  └─ (no other action)
+
+Screen 2 (exporting):
+  ├─ export succeeds ──────────→ Screen 3 (ready), auto-advance
+  └─ export fails ─────────────→ Screen 1 + inline error banner</div>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-9">
+    <div class="slide-inner">
+      <p class="eyebrow">What never changes</p>
+      <h2 class="slide-title">Speed doesn't mean fewer checks</h2>
+      <div class="rules">
+        <div class="rule">
+          <span class="rule-mark">01</span>
+          <p>QA is default-on for anything touching user-facing behavior, UI, or logic.<em>Skipping it is the exception — it has to be stated explicitly, and only for non-functional changes.</em></p>
+        </div>
+        <div class="rule">
+          <span class="rule-mark">02</span>
+          <p>Any failure stops the pipeline and gets reported.<em>Build error, Jenkins failure, failing test — /ship never silently retries or works around it.</em></p>
+        </div>
+        <div class="rule">
+          <span class="rule-mark">03</span>
+          <p>Staging is a smoke-test deploy target, never a PR source.<em>The PR to master always comes from the GROW-XX issue branch — handled by /document.</em></p>
+        </div>
+        <div class="rule">
+          <span class="rule-mark">04</span>
+          <p>Propose mode only touches scoping.<em>It changes how /explore (and the optional /think) ask questions — it never changes what the three gates require.</em></p>
+        </div>
+        <div class="rule">
+          <span class="rule-mark">05</span>
+          <p>/review-code's fixes apply without asking — deliberately.<em>It's a bounded, mechanical check, not a scope decision. /qa re-runs right after it, and Gate 2 still reviews the net result before staging — that's not a fourth gate, just the existing one doing its job.</em></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="slide-10">
+    <div class="slide-inner">
+      <p class="eyebrow">Use it</p>
+      <h2 class="slide-title">Give it a task, watch the gates</h2>
+      <div class="usage-box">/ship &lt;task description&gt;</div>
+      <div class="flag-grid">
+        <div class="flag-row">
+          <code class="cmd">"skip design"</code>
+          <p>Goes straight to /explore — for bug fixes and small changes that don't need a design doc.</p>
+        </div>
+        <div class="flag-row">
+          <code class="cmd">"skip QA"</code>
+          <p>Only for copy-only, config-only, or other changes with zero user-flow impact. Has to be said out loud — it's never the default.</p>
+        </div>
+      </div>
+      <p class="toolbox">Also in the toolbox, outside the shipping pipeline: <code class="cmd">/peer-review</code> <code class="cmd">/save-context</code> <code class="cmd">/restore-context</code> <code class="cmd">/learning-opportunity</code> — not covered today, ask if you're curious.</p>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+    var dots = Array.prototype.slice.call(document.querySelectorAll(".rail-dot"));
+    var countEl = document.getElementById("rail-count");
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function setActive(id) {
+      dots.forEach(function (d) {
+        var isCurrent = d.getAttribute("data-target") === id;
+        d.setAttribute("aria-current", isCurrent ? "true" : "false");
+        if (isCurrent) {
+          var idx = slides.findIndex(function (s) { return s.id === id; });
+          countEl.textContent = (idx + 1) + " / " + slides.length;
+        }
+      });
+    }
+
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting && entry.intersectionRatio > 0.5) {
+          setActive(entry.target.id);
+        }
+      });
+    }, { threshold: [0.5] });
+
+    slides.forEach(function (s) { observer.observe(s); });
+
+    dots.forEach(function (dot) {
+      dot.addEventListener("click", function () {
+        var target = document.getElementById(dot.getAttribute("data-target"));
+        if (target) target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      });
+    });
+
+    function currentIndex() {
+      var mid = window.scrollY + window.innerHeight / 2;
+      var idx = 0;
+      slides.forEach(function (s, i) {
+        if (s.offsetTop <= mid) idx = i;
+      });
+      return idx;
+    }
+
+    document.getElementById("jump-up").addEventListener("click", function () {
+      var i = Math.max(0, currentIndex() - 1);
+      slides[i].scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    });
+    document.getElementById("jump-down").addEventListener("click", function () {
+      var i = Math.min(slides.length - 1, currentIndex() + 1);
+      slides[i].scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    });
+  })();
+</script>
+
+</body>
+</html>
